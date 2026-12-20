@@ -9,20 +9,21 @@ Examples:
 
 ## 7.1 The map
 
-| Go | Java 21+ |
+| Go | Java 25 |
 |----|----------|
 | `go f()` | `Thread.startVirtualThread(f)` or `executor.submit(f)` on a virtual-thread executor |
 | goroutine (cheap, M:N scheduled) | **virtual thread** (cheap, M:N scheduled onto carrier threads) |
 | `sync.WaitGroup` | `try (var ex = Executors.newVirtualThreadPerTaskExecutor()) { ... }` (close waits), or `CountDownLatch` |
-| `errgroup.Group` | `ExecutorService.invokeAll` / futures; `StructuredTaskScope` (preview in 21–25) |
+| `errgroup.Group` | `ExecutorService.invokeAll` / futures; `StructuredTaskScope` (preview, [Chapter 12](12-whats-new-java-22-to-25.md#structured-concurrency-jep-505-fifth-preview)) |
 | `chan T` (buffered) | `ArrayBlockingQueue<T>` (`put` / `take`) |
 | `chan T` (unbuffered) | `SynchronousQueue<T>` |
 | `select` | No direct equivalent; use one queue of a sealed message type, or `poll(timeout)` |
+| `context.WithValue` | `ScopedValue` (final in Java 25) |
 | `context.Context` cancel | `Thread.interrupt()` / `Future.cancel(true)` + checking interruption |
 | `context.WithTimeout` | `future.get(timeout, unit)`, `queue.poll(timeout, unit)` |
 | `sync.Mutex` | `ReentrantLock` or `synchronized` |
 | `sync.RWMutex` | `ReentrantReadWriteLock`, `StampedLock` |
-| `sync.Once` | `static final` field (class init is lazy and thread-safe) or holder idiom |
+| `sync.Once` / `sync.OnceValue` | `static final` field (class init is lazy and thread-safe), holder idiom, or `StableValue` (preview in 25) |
 | `sync/atomic` | `AtomicInteger`, `AtomicLong`, `AtomicReference`, `VarHandle` |
 | `sync.Pool` | No built-in; see Chapter 9 |
 | `sync.Map` | `ConcurrentHashMap` |
@@ -51,18 +52,18 @@ try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
 
 When to still use **platform threads** (a fixed pool, `Executors.newFixedThreadPool(nCores)`): long-running **CPU-bound** work. Virtual threads don't make computation faster; they make *waiting* cheap.
 
-### Pinning (Java 21–23)
+### Pinning (only on Java 21–23)
 
-On Java 21, a virtual thread that blocks **inside a `synchronized` block** pins its carrier thread, and so do native calls. If enough are pinned, throughput collapses. On Java 21:
+On Java 21, a virtual thread that blocks **inside a `synchronized` block** pins its carrier thread, and so do native calls. If enough are pinned, throughput collapses. If you're stuck on Java 21:
 
 - Prefer `ReentrantLock` over `synchronized` around blocking operations.
 - Diagnose with `-Djdk.tracePinnedThreads=full` or the JFR event `jdk.VirtualThreadPinned`.
 
-Java 24 (JEP 491) removed pinning for `synchronized`, so on Java 25 LTS this is mostly a non-issue.
+Java 24 (JEP 491) removed pinning for `synchronized`. On Java 25 the same 200-task test takes 116 ms instead of 5,027 ms ([`NoPinning.java`](../examples/ch12/NoPinning.java)), so `synchronized` is fine again. Only blocking inside native code still pins.
 
 ### ThreadLocal and virtual threads
 
-A `ThreadLocal` cache (a popular trick for reusing buffers) is **per thread**. With a million short-lived virtual threads you get a million caches and no reuse. Use explicit pools or pass buffers as parameters instead. Java 25 finalized `ScopedValue` for passing immutable context (like request IDs) down a call tree.
+A `ThreadLocal` cache (a popular trick for reusing buffers) is **per thread**. With a million short-lived virtual threads you get a million caches and no reuse. Use explicit pools or pass buffers as parameters instead. For passing immutable context (request IDs, the current user) down a call tree, use `ScopedValue`, final in Java 25 ([example](../examples/ch12/ScopedValues.java)).
 
 ## 7.3 Channels → BlockingQueue
 
@@ -128,7 +129,7 @@ try (var ex = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-`StructuredTaskScope` (preview) cancels siblings automatically when one fails — closest to `errgroup.WithContext` — but it requires `--enable-preview` and its API changed between 21 and 25, so this tutorial uses plain futures. `CompletableFuture` is the asynchronous-callback alternative; with virtual threads, straightforward blocking code is usually clearer.
+`StructuredTaskScope` cancels siblings automatically when one fails — the closest thing to `errgroup.WithContext` — but in Java 25 it's still a preview API (`--enable-preview`), so this chapter uses plain futures. See [Chapter 12](12-whats-new-java-22-to-25.md#structured-concurrency-jep-505-fifth-preview) and [`StructuredConcurrency.java`](../examples/ch12/preview/StructuredConcurrency.java) for the Java 25 version. For bounded, ordered fan-out over a stream, `Gatherers.mapConcurrent(n, f)` (final in Java 24) is a one-liner. `CompletableFuture` is the asynchronous-callback alternative; with virtual threads, straightforward blocking code is usually clearer.
 
 ## 7.6 Mutexes and atomics
 
@@ -153,12 +154,12 @@ For counters, prefer lock-free classes:
 | Lock-free on a field without a wrapper object | `VarHandle` |
 | Mostly-read data | Immutable snapshot in a `volatile` field / `AtomicReference`, replaced on write (copy-on-write) |
 
-Sample run of `SyncPrimitives.java` (4 threads × 2,000,000 increments, JDK 21):
+Sample run of `SyncPrimitives.java` (4 threads × 2,000,000 increments, JDK 25):
 
 ```
-ReentrantLock:   223 ms
-AtomicLong   :   430 ms     <- every thread CASes the same cache line
-LongAdder    :    23 ms     <- striped cells, ~20x faster under contention
+ReentrantLock:   225 ms
+AtomicLong   :   417 ms     <- every thread CASes the same cache line
+LongAdder    :    37 ms     <- striped cells, ~11x faster under contention
 ```
 
 ## 7.7 The memory model in 60 seconds
@@ -183,11 +184,11 @@ Two hot fields written by different threads that share a 64-byte cache line will
 The example gives each thread its own counter slot and only changes the distance between slots:
 
 ```
-per-thread slots   8 bytes apart:  2192 ms   <- same cache line, ping-pongs between cores
-per-thread slots 128 bytes apart:   100 ms
+per-thread slots   8 bytes apart:  2144 ms   <- same cache line, ping-pongs between cores
+per-thread slots 128 bytes apart:   164 ms
 ```
 
-Same work, ~20x difference, purely from memory layout.
+Same work, 4–13x slower across runs, purely from memory layout.
 
 ## 7.9 Best practices summary
 
@@ -196,10 +197,11 @@ Same work, ~20x difference, purely from memory layout.
 3. Prefer message passing (`ArrayBlockingQueue`) and immutable records shared between threads.
 4. Always use try-with-resources on executors so tasks are awaited (no leaked "goroutines").
 5. Propagate or restore `InterruptedException`; check interruption in long loops.
-6. On Java 21, avoid blocking inside `synchronized` on virtual threads; use `ReentrantLock`.
+6. On Java 25, `synchronized` is fine with virtual threads. (On Java 21, use `ReentrantLock` around blocking calls.)
 7. Use `LongAdder` for hot counters, `ConcurrentHashMap` for shared maps.
 8. Don't rely on `ThreadLocal` caches with virtual threads.
 9. Avoid false sharing: per-thread state, combined at the end.
+10. Use `ScopedValue` instead of `ThreadLocal` for request context.
 
 ---
 

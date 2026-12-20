@@ -29,6 +29,12 @@
 | `sync.WaitGroup` | try-with-resources executor, `CountDownLatch` |
 | `chan T` | `ArrayBlockingQueue<T>` |
 | `context.Context` | interruption, timeouts on `Future.get`/`poll`; `ScopedValue` for values |
+| `errgroup.WithContext` | `StructuredTaskScope` (preview in 25), or futures |
+| `_` blank identifier | `_` (unnamed variables, Java 22+) |
+| `sync.OnceValue` | `StableValue.supplier(...)` (preview in 25) or holder idiom |
+| `cgo` / `unsafe` memory | Foreign Function & Memory API (`Arena`, `MemorySegment`, `Linker`) |
+| `go run .` | `java Main.java` (multi-file since Java 22) |
+| `package main` script | compact source file: `void main() { IO.println(...); }` (Java 25) |
 | `sync.Mutex` | `ReentrantLock` |
 | `atomic.Int64` | `AtomicLong` / `LongAdder` |
 | `sync.Pool` | explicit pool for large buffers only |
@@ -76,8 +82,9 @@
 3. Share immutable data; communicate with queues.
 4. Always shut down executors (try-with-resources).
 5. Propagate or restore `InterruptedException`.
-6. On Java 21, prefer `ReentrantLock` over `synchronized` around blocking calls in virtual threads.
+6. On Java 25 `synchronized` is fine with virtual threads; on Java 21 prefer `ReentrantLock` around blocking calls.
 7. `volatile` for flags, atomics for counters, locks for compound invariants.
+8. Use `ScopedValue`, not `ThreadLocal`, for request context.
 
 ## 11.5 Common traps for Go developers
 
@@ -95,6 +102,7 @@
 | Benchmarking with `nanoTime` in `main` | JIT warm-up and dead-code elimination; use JMH |
 | `HashMap` from multiple threads | Not thread-safe; use `ConcurrentHashMap` |
 | Expecting `defer`-like order with `finally` blocks you forgot | Use try-with-resources for every resource |
+| `sun.misc.Unsafe` tricks from old blog posts | Deprecated and warns on Java 24+; use FFM or `VarHandle` |
 
 ## 11.6 What to learn next
 
@@ -103,8 +111,9 @@
 - **Networking:** Netty for high-performance servers (`ByteBuf` pooling, event loops).
 - **Low-latency libraries:** Agrona, JCTools, LMAX Disruptor, Chronicle, fastutil.
 - **Native images:** GraalVM Native Image for Go-like binaries.
+- **Java 22–25 features:** see [Chapter 12](12-whats-new-java-22-to-25.md).
 - **Upcoming:** Project Valhalla (value classes: Go-like structs held by value), more Leyden start-up improvements.
 
 ---
 
-Prev: [10. Benchmarking and Profiling](10-benchmarking-and-profiling.md) · Back to [README](../README.md)
+Prev: [10. Benchmarking and Profiling](10-benchmarking-and-profiling.md) · Next: [12. What's New in Java 22–25](12-whats-new-java-22-to-25.md)

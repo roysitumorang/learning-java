@@ -26,16 +26,16 @@ The goal is not "zero allocations everywhere". It is **zero allocations per oper
 
 ## 9.3 Results from the examples
 
-`LowAllocation.java`, after JIT warm-up (JDK 21, 4 vCPUs):
+`LowAllocation.java`, after JIT warm-up (JDK 25, 4 vCPUs):
 
 ```
-parse records          naive:   3,207,888 B  1,174 us | optimized: 0 B   91 us
-format output          naive:   7,116,632 B  1,510 us | optimized: 0 B  159 us
-filter collection      naive:     779,736 B    151 us | optimized: 0 B   14 us
-hidden allocations     naive:     557,952 B     87 us | optimized: 0 B   17 us
+parse records          naive:   3,208,304 B    870 us | optimized: 0 B   73 us
+format output          naive:   7,116,632 B  1,678 us | optimized: 0 B  187 us
+filter collection      naive:     779,736 B    218 us | optimized: 0 B   20 us
+hidden allocations     naive:     240,000 B     45 us | optimized: 0 B   16 us
 ```
 
-Every optimized path allocates **0 bytes** and runs **5–13× faster**. The proof under Epsilon GC (which never frees memory) completes 20,000 iterations inside a 64 MB heap:
+Every optimized path allocates **0 bytes** and runs **3–12× faster**. The proof under Epsilon GC (which never frees memory) completes 20,000 iterations inside a 64 MB heap:
 
 ```bash
 java -XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC -Xmx64m examples/ch09/LowAllocation.java zero
@@ -105,10 +105,10 @@ A `Trade[]` is an array of pointers to objects with headers. Parallel primitive 
 ```
 Trade[] (objects): 72,749,024 bytes (~36 B/trade)
 Trades (columns) : 41,943,248 bytes (~20 B/trade)
-round 4: objects 5.1 ms | columns 1.9 ms | flyweight cursor 1.9 ms
+round 4: objects 6.5 ms | columns 2.1 ms | flyweight cursor 2.1 ms
 ```
 
-Columns use ~45% less memory and scan ~2.7× faster — and that's the *best case* for objects, because they were allocated in order and sit next to each other in memory. In a long-running service they get scattered by GC and the gap grows.
+Columns use ~45% less memory and scan ~3× faster — and that's the *best case* for objects, because they were allocated in order and sit next to each other in memory. In a long-running service they get scattered by GC and the gap grows.
 
 The **flyweight cursor** gives you an object-oriented API (`c.at(i).price()`) over the columns, with one cursor object reused for every element. After JIT inlining it costs nothing.
 
@@ -129,7 +129,7 @@ Don't pool small value-like objects; let escape analysis or the young GC handle 
 - `ByteBuffer.allocateDirect(n)` lives outside the heap: no GC copying, and the OS can read/write it without an extra copy. Allocate once, reuse forever.
 - `FileChannel.map(...)` memory-maps a file (`mmap`).
 - `FileChannel.transferTo` uses `sendfile` for file → socket copies.
-- The **Foreign Function & Memory API** (`java.lang.foreign`, final in Java 22) gives you `MemorySegment` and `Arena` — safe, deterministic off-heap memory with explicit lifetimes, similar to manual memory in Go with `unsafe` but bounds-checked. On Java 21 it is a preview API.
+- The **Foreign Function & Memory API** (`java.lang.foreign`, final since Java 22) gives you `MemorySegment`, `Arena` and `MemoryLayout` — safe, deterministic off-heap memory with explicit lifetimes, similar to manual memory in Go with `unsafe` but bounds-checked. You can lay out a real array of C-like structs: 1M 24-byte trades, contiguous, invisible to the GC, scanned with 0 heap allocation ([`ForeignMemory.java`](../examples/ch12/ForeignMemory.java)). It replaces `sun.misc.Unsafe`, whose memory methods now print deprecation warnings.
 
 ### 9. Strings and text
 
@@ -137,7 +137,11 @@ Don't pool small value-like objects; let escape analysis or the young GC handle 
 - `String.intern()` is rarely worth it; use your own canonicalizing map if you need deduplication, or `-XX:+UseStringDeduplication` (G1) for long-lived duplicates.
 - Java stores Latin-1 strings with 1 byte/char ("compact strings", on by default), so ASCII-heavy text is already compact.
 
-### 10. Help the JIT
+### 10. Use SIMD where it pays off
+
+For numeric kernels (dot products, distance functions, checksums), the incubating **Vector API** in Java 25 gives explicit SIMD. In [`VectorApi.java`](../examples/ch12/preview/VectorApi.java) a float dot product runs 3.3× faster than the scalar loop on AVX-512. It requires `--add-modules jdk.incubator.vector`, and its API may still change.
+
+### 11. Help the JIT
 
 - Keep hot methods **small** so they inline (default limits: ~35 bytes of bytecode for non-hot methods, ~325 for hot ones).
 - Keep hot call sites **monomorphic** (one implementation type).
@@ -156,10 +160,11 @@ Don't pool small value-like objects; let escape analysis or the young GC handle 
 
 ```bash
 -Xms8g -Xmx8g -XX:+AlwaysPreTouch       # fixed, pre-faulted heap
--XX:+UseZGC -XX:+ZGenerational          # low latency (Java 21; generational is default from 23)
+-XX:+UseZGC                             # low latency (generational; on Java 21 add -XX:+ZGenerational)
 -XX:+UseParallelGC                      # max throughput batch jobs
 -XX:+UseLargePages                      # with OS huge pages configured
 -XX:+UseCompactObjectHeaders            # Java 25: 8-byte headers, less memory for small objects
+-XX:AOTCache=app.aot                    # Java 25: faster start-up and warm-up (Chapter 12)
 -Xlog:gc*:file=gc.log:time,uptime       # GC log
 -XX:StartFlightRecording=duration=60s,filename=rec.jfr   # profile
 ```

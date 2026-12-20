@@ -20,12 +20,12 @@ When the C2 JIT compiler inlines a method and proves an object **never escapes**
 Output of the example (1M iterations, 3 temporary `Vec` records per iteration in `noEscape`):
 
 ```
-round 0: noEscape 33,512,328 B | escapes 32,000,000 B | primitives 0 B   <- interpreter / C1
-round 1: noEscape 10,223,520 B | escapes 32,000,000 B | primitives 0 B   <- C2 compiled mid-way
+round 0: noEscape 29,492,560 B | escapes 32,000,000 B | primitives 0 B   <- interpreter / C1
+round 1: noEscape  9,437,088 B | escapes 32,000,000 B | primitives 0 B   <- C2 compiled mid-way
 round 2: noEscape          0 B | escapes 32,000,000 B | primitives 0 B   <- fully scalar-replaced
 ```
 
-With `-XX:-DoEscapeAnalysis`, `noEscape` allocates 96,000,000 B every round (3 × 32 B × 1M).
+With `-XX:-DoEscapeAnalysis`, `noEscape` allocates 96,000,000 B every round (3 × 32 B × 1M). With Java 25's `-XX:+UseCompactObjectHeaders`, each `Vec` drops from 32 to 24 bytes, so `escapes` allocates 24,000,000 B instead of 32,000,000 B.
 
 What defeats escape analysis:
 
@@ -46,7 +46,8 @@ What defeats escape analysis:
 Consequences for a Go developer:
 
 - The first thousands of calls are slow. Benchmarks must warm up (JMH does this; Chapter 10).
-- Latency-sensitive services should warm up before taking traffic (replay requests, readiness probes), or use **CDS/AppCDS** archives and, in newer JDKs, AOT cache features from Project Leyden to reduce start-up.
+- Latency-sensitive services should warm up before taking traffic (replay requests, readiness probes).
+- Java 25's **AOT cache** (Project Leyden) stores loaded classes *and* method profiles from a training run, so the next start loads faster and the JIT compiles hot code sooner: `java -XX:AOTCacheOutput=app.aot -jar app.jar` once, then `java -XX:AOTCache=app.aot -jar app.jar` ([Chapter 12](12-whats-new-java-22-to-25.md#ahead-of-time-cache-faster-start-up-and-warm-up-jeps-483-514-515)).
 - **GraalVM Native Image** compiles Java ahead-of-time into a native binary — Go-like start-up and memory, with somewhat lower peak throughput and some reflection restrictions.
 
 Useful diagnostics:
@@ -69,10 +70,10 @@ Compared with Go: Go's GC is non-generational, concurrent mark-sweep, tuned for 
 | Collector | Flag | Best for | Pause behavior |
 |-----------|------|----------|----------------|
 | **G1** (default) | `-XX:+UseG1GC` | General purpose, heaps from ~1 GB to tens of GB | Target pause `-XX:MaxGCPauseMillis=200` (default) |
-| **ZGC** | `-XX:+UseZGC` (+ `-XX:+ZGenerational` on Java 21; generational is the default from 23) | Low latency, large heaps | Sub-millisecond pauses, independent of heap size; costs some throughput and memory |
+| **ZGC** | `-XX:+UseZGC` (always generational since Java 24; on Java 21 add `-XX:+ZGenerational`) | Low latency, large heaps | Sub-millisecond pauses, independent of heap size; costs some throughput and memory |
 | **Parallel** | `-XX:+UseParallelGC` | Batch jobs, max throughput | Longer stop-the-world pauses |
 | **Serial** | `-XX:+UseSerialGC` | Tiny heaps, single-CPU containers | Stop-the-world |
-| **Shenandoah** | `-XX:+UseShenandoahGC` | Low latency (in some OpenJDK builds) | Concurrent compaction |
+| **Shenandoah** | `-XX:+UseShenandoahGC` (+ `-XX:ShenandoahGCMode=generational`, product in Java 25) | Low latency (in most OpenJDK builds, not Oracle's) | Concurrent compaction |
 | **Epsilon** | `-XX:+UnlockExperimentalVMOptions -XX:+UseEpsilonGC` | Allocation testing, very short-lived jobs | Never collects: OOM when the heap is full |
 
 Rules of thumb:

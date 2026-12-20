@@ -98,7 +98,7 @@ Solutions, in order of preference:
 2. **Primitive collection libraries** — [fastutil](https://fastutil.di.unimi.it/), [Eclipse Collections](https://eclipse.dev/collections/), [HPPC](https://github.com/carrotsearch/hppc), [Agrona](https://github.com/real-logic/agrona) — give you `Int2IntOpenHashMap`, `LongArrayList`, etc., with no boxing and open addressing (Go-like layout).
 3. Write a tiny specialized structure yourself. The example contains a 40-line `IntIntMap` with open addressing that allocates **zero** bytes per `put`/`get` once sized.
 
-Measured by the example on JDK 21 (200,000 distinct keys):
+Measured by the example on JDK 25 (200,000 distinct keys):
 
 ```
 HashMap<Integer,Integer>: 13,794,544 bytes allocated (69.0 B/entry)

@@ -110,10 +110,10 @@ Rules:
 
    A preallocated `static final` instance of such an exception costs nothing to throw.
 
-The example measures the difference. A sample run on JDK 21:
+The example measures the difference. A sample run on JDK 25:
 
 ```
-round 2: with stack trace  609.4 ns/op, preallocated stackless    0.0 ns/op
+round 2: with stack trace  542.8 ns/op, preallocated stackless    0.0 ns/op
 ```
 
 The `0.0` is not a typo: once the throw and catch are compiled together, the JIT turns a preallocated stackless throw into a plain jump. A fresh exception with a stack trace still costs hundreds of nanoseconds, and the cost grows with stack depth.

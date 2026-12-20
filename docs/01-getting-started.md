@@ -11,23 +11,23 @@
 | One GC, tuned by `GOGC` / `GOMEMLIMIT` | Several GCs to choose from (G1, ZGC, Parallel, Serial, Epsilon) |
 | Structural typing (interfaces satisfied implicitly) | Nominal typing (`implements` is explicit) |
 | Errors are values | Errors are exceptions (mostly) |
-| Goroutines | Virtual threads (Java 21+) |
+| Goroutines | Virtual threads (Java 21+, no pinning since 24) |
 | `go build`, `go test`, `go mod` | `javac`, plus a build tool: **Maven** or **Gradle** |
 
 The single most important performance fact: **the JVM is an adaptive optimizing runtime**. Code you measure in the first second of a process is not the code that runs in production. Chapter 10 shows how to benchmark correctly.
 
 ## 1.2 Install a JDK
 
-Use an LTS release. This tutorial targets **Java 21** (LTS) and notes where **Java 25** (the newer LTS) improves things.
+Use an LTS release. This tutorial targets **Java 25**, the latest LTS (September 2025). Everything in chapters 1–11 also works on Java 21 unless noted; [Chapter 12](12-whats-new-java-22-to-25.md) covers every feature added after Java 21.
 
 ```bash
 # macOS
-brew install openjdk@21
+brew install openjdk@25
 # Ubuntu / Debian
-sudo apt install openjdk-21-jdk
+sudo apt install openjdk-25-jdk
 # Any OS: SDKMAN! (similar to gvm / asdf)
 curl -s "https://get.sdkman.io" | bash
-sdk install java 21-tem
+sdk install java 25-tem
 
 java -version
 ```
@@ -73,7 +73,16 @@ Things to notice:
 
 - Everything lives inside a **class**. There are no free functions. `static` methods are the closest thing to Go's package-level functions.
 - `public static void main(String[] args)` is the entry point. `args` does **not** include the program name (unlike `os.Args`).
-- Java 25 finalized "compact source files", so `void main() { IO.println("Hi"); }` is a valid program there. We use the classic form because it works everywhere.
+- Since Java 25 a script-style file is also a valid program — no class, no `static`, and `java.base` imported automatically ([Chapter 12](12-whats-new-java-22-to-25.md#compact-source-files-and-instance-main-jep-512)):
+
+  ```java
+  void main() {
+      IO.println("Hello, World");
+  }
+  ```
+
+  Most examples use the classic form because that's what you'll read in real codebases.
+- Since Java 22, `java Main.java` also compiles other source files in the same directory on demand, so small multi-file programs run without a build tool, like `go run .`.
 
 ## 1.4 Packages and visibility
 

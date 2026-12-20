@@ -2,8 +2,9 @@
 
 A practical Java tutorial, from basics to advanced, written for developers who already know **Go**. Every concept is mapped to the Go idiom you know, explained simply, backed by runnable code, and evaluated through one lens that Go developers care about: **performance and allocations**.
 
-- Targets **Java 21 LTS** (notes where Java 25 LTS improves things).
-- Every example is a single runnable file: `java examples/ch02/Basics.java`.
+- Targets **Java 25**, the latest LTS. [Chapter 12](docs/12-whats-new-java-22-to-25.md) covers every feature added since Java 21, final and preview, each with a runnable example.
+- Every example is compiled and run on JDK 25. Chapters 1–11 also work on Java 21 unless noted.
+- Examples run straight from source: `java examples/ch02/Basics.java`.
 - Performance claims are **measured**: the examples print bytes allocated, and the `benchmarks/` module uses JMH with the GC profiler.
 
 ## Table of contents
@@ -25,17 +26,21 @@ A practical Java tutorial, from basics to advanced, written for developers who a
 10. [Benchmarking and Profiling](docs/10-benchmarking-and-profiling.md) — JMH (`go test -bench` equivalent), JFR, async-profiler
 11. [Best Practices Cheat Sheet](docs/11-best-practices-cheatsheet.md) — Go → Java idiom table, rules, common traps
 
+### Java 25
+12. [Everything New from Java 22 to 25](docs/12-whats-new-java-22-to-25.md) — compact source files, `_`, flexible constructors, module imports, Stream Gatherers, Scoped Values, FFM API, Class-File API, post-quantum crypto, no more virtual-thread pinning, compact object headers, AOT cache, GC changes, JFR method timing, plus the preview APIs (structured concurrency, stable values, primitive patterns, PEM, Vector API)
+
 ## Quick start
 
 ```bash
-# Requires JDK 21+
+# Requires JDK 25
 java -version
 
 # Run any example directly from source (like `go run`)
 java examples/ch01/Hello.java
 java examples/ch09/LowAllocation.java
+java --enable-preview examples/ch12/preview/StructuredConcurrency.java   # preview APIs need the flag
 
-# Compile all examples (add --run to run them all)
+# Compile all examples (add --run to run them all, with the right flags)
 ./scripts/compile-all.sh
 
 # JMH benchmarks (like `go test -bench . -benchmem`)
@@ -47,8 +52,9 @@ java -jar target/benchmarks.jar -prof gc
 ## Repository layout
 
 ```
-docs/          11 chapters
+docs/          12 chapters
 examples/      runnable single-file examples, one folder per chapter
+  ch12/        Java 22–25 features (preview/ = needs --enable-preview, multifile/ = multi-file launch)
   common/      allocation-measuring helper (ThreadMXBean)
 benchmarks/    Maven + JMH project with allocation profiling
 scripts/       compile-all.sh
@@ -56,17 +62,19 @@ scripts/       compile-all.sh
 
 ## Highlights: measured results
 
-From the examples, on JDK 21 after JIT warm-up:
+From the examples, on JDK 25 after JIT warm-up:
 
 | What | Naive | Optimized |
 |------|-------|-----------|
-| Parse 10k CSV-like records | 3.2 MB allocated | **0 B**, 13× faster |
+| Parse 10k CSV-like records | 3.2 MB allocated | **0 B**, 12× faster |
 | Format 10k output lines | 7.1 MB allocated (`String.format`) | **0 B**, 9× faster |
 | Count 200k int keys | `HashMap<Integer,Integer>`: 69 B/entry | open-addressing `int[]` map: 21 B/entry, no per-op allocation |
 | Sum 100k ints | `Stream<Integer>`: 2.4 MB | `for` loop: **0 B** |
-| 2M trades in memory | `Trade[]`: 36 B/trade | struct-of-arrays: 20 B/trade, 2.7× faster scan |
+| 2M trades in memory | `Trade[]`: 36 B/trade | struct-of-arrays: 20 B/trade, 3× faster scan; FFM off-heap structs: 24 B/trade, invisible to GC |
 | 3 temp objects per loop iteration | 96 MB without escape analysis | **0 B** once C2 scalar-replaces them |
-| 4 threads incrementing one counter | `AtomicLong`: 430 ms | `LongAdder`: 23 ms |
+| 4 threads incrementing one counter | `AtomicLong`: 417 ms | `LongAdder`: 37 ms |
+| 200 virtual threads blocking in `synchronized` | Java 21: 5,027 ms (pinning) | Java 25: 115 ms |
+| Float dot product, 1M elements | scalar loop: 19.6 ms | Vector API (incubator): 5.9 ms |
 
 ## The five rules that matter most
 

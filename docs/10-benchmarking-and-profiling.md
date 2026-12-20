@@ -40,25 +40,25 @@ java -jar target/benchmarks.jar -h                    # all options
 
 ### Results from this repository
 
-A quick run (`-wi 2 -i 3 -f 1 -prof gc`, JDK 21, 4 vCPUs, so error bars are wide). Score is time per operation; `B/op` is `gc.alloc.rate.norm`:
+A quick run (`-wi 2 -i 3 -f 1 -prof gc`, JDK 25, 4 vCPUs, so error bars are wide). Score is time per operation; `B/op` is `gc.alloc.rate.norm`:
 
 | Benchmark | Time/op | Allocated/op |
 |-----------|---------|--------------|
-| `ParseBenchmark.splitAndParse` (1,000 lines) | 87.5 µs | 317,873 B |
-| `ParseBenchmark.scanBytes` (1,000 lines) | **7.1 µs** | **≈0 B** |
-| `BoxingBenchmark.boxedStream` (100k ints) | 1,142.6 µs | 4,799,640 B |
-| `BoxingBenchmark.boxedListLoop` | 83.7 µs | ≈0 B |
-| `BoxingBenchmark.intStream` | 5.9 µs | 256 B |
-| `BoxingBenchmark.arrayLoop` | **5.7 µs** | **≈0 B** |
-| `StringBuildBenchmark.format` | 145.1 ns | 632 B |
-| `StringBuildBenchmark.concat` | 17.5 ns | 64 B |
-| `StringBuildBenchmark.reusedBuilder` | **15.9 ns** | **≈0 B** |
+| `ParseBenchmark.splitAndParse` (1,000 lines) | 91.4 µs | 317,873 B |
+| `ParseBenchmark.scanBytes` (1,000 lines) | **7.3 µs** | **≈0 B** |
+| `BoxingBenchmark.boxedStream` (100k ints) | 1,186.7 µs | 4,799,640 B |
+| `BoxingBenchmark.boxedListLoop` | 97.8 µs | ≈0 B |
+| `BoxingBenchmark.intStream` | 5.8 µs | 256 B |
+| `BoxingBenchmark.arrayLoop` | **6.0 µs** | **≈0 B** |
+| `StringBuildBenchmark.format` | 186.4 ns | 632 B |
+| `StringBuildBenchmark.concat` | 14.4 ns | 64 B |
+| `StringBuildBenchmark.reusedBuilder` | **12.0 ns** | **≈0 B** |
 
 Observations:
 
 - Byte scanning is ~12× faster than `split` + `parseLong` and allocates nothing.
-- `boxedListLoop` allocates nothing (the `Integer`s already exist) but is ~15× slower than the array: every element is a pointer chase to a separate object.
-- `String.format` is ~9× slower than `+` concatenation, which the JDK compiles into an efficient, presized builder. Use `+` for one-off strings and `format` only off the hot path.
+- `boxedListLoop` allocates nothing (the `Integer`s already exist) but is ~16× slower than the array: every element is a pointer chase to a separate object.
+- `String.format` is roughly 10× slower than `+` concatenation, which the JDK compiles into an efficient, presized builder. Use `+` for one-off strings and `format` only off the hot path.
 
 Read `gc.alloc.rate.norm` as "bytes allocated per operation". The optimized variants show ≈0 B/op.
 

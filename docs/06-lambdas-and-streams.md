@@ -77,7 +77,7 @@ Streams are excellent for business logic and readability. For **hot inner loops*
 - Collectors such as `groupingBy` create maps, lists, and boxed values.
 - Debugging and profiling are harder (deep stack traces).
 
-The example computes the sum of squares of even numbers over 100,000 ints three ways (JDK 21, after warm-up):
+The example computes the sum of squares of even numbers over 100,000 ints three ways (JDK 25, after warm-up):
 
 ```
 for loop        : 0 bytes allocated
