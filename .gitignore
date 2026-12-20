@@ -1,0 +1,16 @@
+# Build output
+target/
+out/
+build/
+*.class
+
+# Profiling artifacts
+*.jfr
+*.hprof
+jmh-result.*
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
